@@ -1,0 +1,57 @@
+name: sistema-distribuido-aws-avance
+
+x-servicio-api: &servicio-api
+  build: .
+  healthcheck:
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 5
+
+x-entorno-jwt: &entorno-jwt
+  JWT_SECRET: "${JWT_SECRET:?Ejecuta python scripts/configurar.py}"
+  JWT_TTL_SECONDS: "${JWT_TTL_SECONDS:-900}"
+
+services:
+  identidad:
+    <<: *servicio-api
+    command: ["identidad.app:create_app()"]
+    environment:
+      <<: *entorno-jwt
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Ejecuta python scripts/configurar.py}"
+      CLIENTE_PASSWORD: "${CLIENTE_PASSWORD:?Ejecuta python scripts/configurar.py}"
+    ports:
+      - "127.0.0.1:8080:8000"
+
+  transacciones:
+    <<: *servicio-api
+    command: ["transacciones.app:create_app()"]
+    environment:
+      <<: *entorno-jwt
+      SIMULAR_ERROR: "${SIMULAR_ERROR:-1}"
+    ports:
+      - "127.0.0.1:8081:8000"
+
+  prometheus:
+    image: prom/prometheus:v3.5.1
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observabilidad/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?Ejecuta python scripts/configurar.py}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./observabilidad/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observabilidad/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  prometheus-data:
+  grafana-data:
