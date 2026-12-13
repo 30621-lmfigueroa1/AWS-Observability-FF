@@ -1,15 +1,10 @@
-FROM python:3.12-slim
-
+FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY comun/ comun/
-COPY identidad/ identidad/
-COPY transacciones/ transacciones/
-
+RUN pip install --no-cache-dir -r requirements.txt \
+    && groupadd -g 10001 app \
+    && useradd -u 10001 -g 10001 -M app
+COPY fintech/ ./fintech/
 USER 10001:10001
-EXPOSE 8000
-ENTRYPOINT ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", "--access-logfile", "-"]
+CMD ["python", "-m", "fintech"]

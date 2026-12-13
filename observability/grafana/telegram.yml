@@ -1,0 +1,44 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: Index Zero sin envío
+    receivers:
+      - uid: index-zero-default
+        type: email
+        settings:
+          addresses: no-enviar@example.invalid
+  - orgId: 1
+    name: Telegram Index Zero
+    receivers:
+      - uid: index-zero-telegram
+        type: telegram
+        disableResolveMessage: false
+        settings:
+          bottoken: '$TELEGRAM_BOT_TOKEN'
+          chatid: '$TELEGRAM_CHAT_ID'
+          parse_mode: None
+          message: '{{ template "index_zero_telegram" . }}'
+templates:
+  - orgId: 1
+    name: Index Zero
+    template: |
+      {{ define "index_zero_telegram" -}}
+      {{ range .Alerts }}
+      {{ .Status | toUpper }} | {{ .Labels.alertname }}
+      Severidad {{ .Labels.severity }}
+      Servicio {{ .Labels.service }}
+      Respuestas por minuto {{ or .Annotations.valor "sin dato" }}
+      {{ end }}
+      {{- end }}
+policies:
+  - orgId: 1
+    receiver: Index Zero sin envío
+    group_by: [grafana_folder, alertname]
+    routes:
+      - receiver: Telegram Index Zero
+        object_matchers:
+          - [project, '=', index-zero]
+          - [severity, '=', critical]
+        group_wait: 5s
+        group_interval: 10s
+        repeat_interval: 4h

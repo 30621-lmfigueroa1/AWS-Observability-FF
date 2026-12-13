@@ -1,0 +1,7 @@
+services:
+  grafana:
+    environment:
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:?completa TELEGRAM_BOT_TOKEN en .env}"
+      TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:?completa TELEGRAM_CHAT_ID en .env}"
+    volumes:
+      - ./observability/grafana/telegram.yml:/etc/grafana/provisioning/alerting/index-zero-telegram.yml:ro

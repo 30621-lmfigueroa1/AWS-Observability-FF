@@ -1,57 +1,63 @@
-name: sistema-distribuido-aws-avance
-
-x-servicio-api: &servicio-api
-  build: .
-  healthcheck:
-    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
-    interval: 5s
-    timeout: 3s
-    retries: 5
-
-x-entorno-jwt: &entorno-jwt
-  JWT_SECRET: "${JWT_SECRET:?Ejecuta python scripts/configurar.py}"
-  JWT_TTL_SECONDS: "${JWT_TTL_SECONDS:-900}"
-
+name: index-zero
 services:
-  identidad:
-    <<: *servicio-api
-    command: ["identidad.app:create_app()"]
-    environment:
-      <<: *entorno-jwt
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Ejecuta python scripts/configurar.py}"
-      CLIENTE_PASSWORD: "${CLIENTE_PASSWORD:?Ejecuta python scripts/configurar.py}"
+  identity:
+    build: .
+    command: ["python", "-m", "fintech", "identity"]
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
     ports:
-      - "127.0.0.1:8080:8000"
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./.secrets/jwt-private.pem:/run/secrets/jwt-private.pem:ro
+      - ./.secrets/jwt-public.pem:/run/secrets/jwt-public.pem:ro
+      - ./.secrets/users.json:/run/secrets/users.json:ro
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
 
-  transacciones:
-    <<: *servicio-api
-    command: ["transacciones.app:create_app()"]
-    environment:
-      <<: *entorno-jwt
-      SIMULAR_ERROR: "${SIMULAR_ERROR:-1}"
+  transactions:
+    build: .
+    command: ["python", "-m", "fintech", "transactions"]
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
     ports:
-      - "127.0.0.1:8081:8000"
+      - "127.0.0.1:8082:8080"
+    environment:
+      ENABLE_INCIDENTS: "${ENABLE_INCIDENTS:-0}"
+    volumes:
+      - ./.secrets/jwt-public.pem:/run/secrets/jwt-public.pem:ro
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
 
   prometheus:
-    image: prom/prometheus:v3.5.1
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      - --storage.tsdb.retention.size=512MB
     ports:
       - "127.0.0.1:9090:9090"
     volumes:
-      - ./observabilidad/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus-data:/prometheus
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:12.3.1
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?Ejecuta python scripts/configurar.py}"
-      GF_USERS_ALLOW_SIGN_UP: "false"
+    image: grafana/grafana:13.2.4
     ports:
       - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?ejecuta scripts/init_lab.py}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:
-      - ./observabilidad/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./observabilidad/grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./observability/grafana/dashboard.yml:/etc/grafana/provisioning/dashboards/index-zero.yml:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./observability/grafana/alert-rules.yml:/etc/grafana/provisioning/alerting/index-zero-rules.yml:ro
+      - grafana_data:/var/lib/grafana
+    depends_on: [prometheus]
+    restart: unless-stopped
 
 volumes:
-  prometheus-data:
-  grafana-data:
+  prometheus_data:
+  grafana_data:
